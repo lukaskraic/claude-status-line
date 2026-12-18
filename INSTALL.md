@@ -123,16 +123,17 @@ The `x` permissions indicate the script is executable.
 ### 2. Test Script Manually
 
 ```bash
-echo '{"workspace":{"current_dir":"'"$PWD"'"},"model":{"display_name":"Test Model"},"context_window":{"context_window_size":200000,"total_input_tokens":100000}}' \
+echo '{"workspace":{"current_dir":"'"$PWD"'"},"version":"2.1.352","model":{"display_name":"Test Model"},"effort":{"level":"medium"},"context_window":{"context_window_size":200000,"total_input_tokens":100000,"used_percentage":60}}' \
   | ~/.claude/statusline-with-tokens.sh
 ```
 
 Expected output:
 ```
-~/current/directory [Test Model] ✓ 100k/167k (60%)
+~/current/directory [Test Model · medium] ✓ 100k (60%)
 ```
 
-`167k` is the effective window: 200k minus the 33k auto-compact buffer. See
+The percentage is relative to the auto-compact window. Claude Code older than 2.1.336 also
+gets a denominator (`100k/167k`), see
 [README](README.md#why-the-denominator-is-not-the-full-window).
 
 ### 3. Verify in Claude Code
@@ -140,7 +141,7 @@ Expected output:
 Start a new conversation in Claude Code and check the status line at the bottom of your terminal. You should see:
 
 ```
-~/your/directory (branch) [Model Name] ✓ XXk/167k (XX%)
+~/your/directory (branch) [Model Name · effort] ✓ XXk (XX%) · Session S% ↓N (reset 1h23m) · Week W% ↓N
 ```
 
 ## Upgrading

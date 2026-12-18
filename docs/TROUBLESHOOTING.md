@@ -82,10 +82,11 @@ The script omits the token segment — deliberately — when the payload carries
 3. **Confirm the script works on a synthetic payload**:
 
    ```bash
-   echo '{"workspace":{"current_dir":"'"$PWD"'"},"model":{"display_name":"Test"},
-          "context_window":{"context_window_size":200000,"total_input_tokens":100000}}' \
+   echo '{"workspace":{"current_dir":"'"$PWD"'"},"version":"2.1.352",
+          "model":{"display_name":"Test"},
+          "context_window":{"context_window_size":200000,"total_input_tokens":100000,"used_percentage":60}}' \
      | ~/.claude/statusline-with-tokens.sh
-   # ~/your/dir (main) [Test] ✓ 100k/167k (60%)
+   # ~/your/dir (main) [Test] ✓ 100k (60%)
    ```
 
    If that works but the live status line does not, the payload is the problem,
@@ -93,7 +94,11 @@ The script omits the token segment — deliberately — when the payload carries
 
 ### Numbers don't match `/context`
 
-**They are not supposed to match exactly.** `/context` measures usage against the
+From Claude Code 2.1.336 the percentage is the one Claude Code reports, relative to the
+auto-compact window, and should match. `/context` can read slightly higher because it
+includes messages added since the last response.
+
+**On older versions they are not supposed to match exactly.** There `/context` measures usage against the
 full context window; this script measures it against the effective window, which
 is the full window minus the auto-compact buffer.
 
@@ -116,6 +121,9 @@ is 33,000 as of 2.1.278. Edit the constant if `/context` disagrees.
 
 ### Percentage seems too high
 
+From Claude Code 2.1.336, check the auto-compact window with `/autocompact`: a smaller window
+means a higher percentage. On older versions:
+
 If you have turned auto-compact off, the buffer does not apply and the script
 should be using the full window. It reads that from your settings:
 
@@ -131,8 +139,7 @@ jq '{autoCompactEnabled, autoCompactWindow}' ~/.claude/settings.json
 
 ### Percentage stuck at 100%
 
-Usage genuinely exceeded the effective window and auto-compact has not run yet.
-The script caps the display at 100% rather than showing `103%`. Run `/compact`.
+Usage reached the auto-compact window and auto-compact has not run yet. Run `/compact`.
 
 ### Token count not updating
 
@@ -188,10 +195,28 @@ To suppress the session/week segment, drop `"$limits_display"` from the `printf`
 `rate_limits` is only in the payload for Pro/Max subscriptions, and only after the first
 API response of a session. API-key users never see it.
 
+### Fable (or another model limit) not shown
+
+Model limits come from `claude -p /usage`, cached for 10 minutes. After installation they
+appear on the first redraw after that call finishes. If they never do, check the source and
+the cache:
+
+```bash
+claude -p "/usage" | grep 'Current week'
+cat ~/.claude/.statusline-model-limits
+```
+
+To retry immediately, delete `~/.claude/.statusline-model-limits.attempt`.
+
+### `↓` / `↑` missing
+
+The pace is hidden during the first 5% of a limit window (15 minutes for Session, about
+8 hours for Week) and once the reset time has passed.
+
 ### `(reset …)` missing or not ticking
 
-The countdown is hidden once `five_hour.resets_at` is in the past — the payload refreshes on
-the next API response. Between redraws the countdown does not move; it is recomputed only when
+Week and model limits show the countdown only with `↑`. It is also hidden once the reset time
+is in the past — the payload refreshes on the next API response. Between redraws the countdown does not move; it is recomputed only when
 Claude Code re-runs the status line.
 
 ## Git Integration Issues

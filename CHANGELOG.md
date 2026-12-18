@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-18
+
+### Fixed
+- Context percentage was far too low on Claude Code 2.1.336+ (34% shown at a real 83%).
+  The auto-compact window is now about 400k on current 1M models, not window - 33k, and
+  `used_percentage` is already relative to it, so it is shown as is. The denominator is
+  dropped there because the payload does not contain it. Older versions are unchanged.
+
+### Added
+- Model-specific weekly limits, e.g. ` · Fable 81%`. They are missing from the status
+  line payload, so `claude -p /usage` (no tokens spent) is run in the background at most
+  every 10 minutes and cached in `~/.claude/.statusline-model-limits`.
+
 ## [1.7.0] - 2026-10-26
 
 ### Changed

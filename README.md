@@ -117,6 +117,7 @@ If Anthropic changes the constant, edit `AUTOCOMPACT_BUFFER` at the top of the s
 - **Session** — `rate_limits.five_hour.used_percentage`; `(reset …)` is the time left until `five_hour.resets_at`, hidden once that moment has passed and the payload is stale
 - **Week** — `rate_limits.seven_day.used_percentage`
 - **Fable** (or another model with its own weekly limit) — not in the payload; read from `claude -p /usage` in the background every 10 minutes and cached in `~/.claude/.statusline-model-limits`. Hidden when the cache is older than an hour
+- **↓ / ↑** — used % minus elapsed % of the limit window. `↓42` (green) is 42 points in reserve; `↑1` (yellow, red from `PACE_RED_PCT`, default `10`) means the limit runs out before the reset at this pace, and the reset countdown is shown. Hidden during the first 5% of a window
 - `RATE_LIMIT_WARN_PCT` (default `80`) prefixes a value with `⚠` once it reaches the threshold
 
 The countdown is recomputed whenever Claude Code redraws the status line. To hide the segment, drop `"$limits_display"` from the final `printf`.

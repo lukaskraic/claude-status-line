@@ -32,6 +32,14 @@ AUTOCOMPACT_BUFFER=33000
 # Mark an account rate limit with ⚠ once its window crosses this percentage.
 RATE_LIMIT_WARN_PCT=80
 
+# Pace = used % minus elapsed % of the limit window: green ↓ at or below an even pace,
+# yellow ↑ above it, red from PACE_RED_PCT points. Hidden early in the window, where a
+# few percent of usage would look like a large lead.
+PACE_RED_PCT=10
+PACE_MIN_ELAPSED_PCT=5
+SESSION_SECONDS=$(( 5 * 3600 ))
+WEEK_SECONDS=$(( 7 * 86400 ))
+
 # Model-specific weekly limits (e.g. Fable) are missing from the status line payload.
 # `claude -p /usage` reports them without spending tokens but takes seconds, so it
 # runs in the background and the status line only ever reads the cached result.
@@ -46,7 +54,7 @@ input=$(cat)
 # only a fallback.
 # rate_limits only exists for Pro/Max subscriptions and only after the first API
 # response; percentages are rounded here because bash arithmetic is integer-only.
-IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d version effort <<<"$(
+IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d seven_d_reset version effort <<<"$(
     jq -r '[
         (.workspace.current_dir // .cwd // ""),
         (.model.display_name // "?"),
@@ -60,6 +68,7 @@ IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h f
         (.rate_limits.five_hour.used_percentage // -1 | round),
         (.rate_limits.five_hour.resets_at // 0 | floor),
         (.rate_limits.seven_day.used_percentage // -1 | round),
+        (.rate_limits.seven_day.resets_at // 0 | floor),
         (.version // "0"),
         (.effort.level // "")
     ] | join("\u001f")' <<<"$input" 2>/dev/null
@@ -72,6 +81,7 @@ model=${model:-?}
 five_h=${five_h:--1}
 five_h_reset=${five_h_reset:-0}
 seven_d=${seven_d:--1}
+seven_d_reset=${seven_d_reset:-0}
 
 display_dir="${cwd/#$HOME/~}"
 
@@ -179,17 +189,45 @@ limit_pct() {
     fi
 }
 
-# Time left until the 5-hour session window resets, e.g. "2h05m" or "42m".
+# Time left until a limit resets, e.g. "1d07h", "2h05m" or "42m".
 # Empty once resets_at is in the past - the payload is stale until the next turn.
-session_reset_in() {
-    local left=$(( $1 - $(date +%s) ))
-    (( $1 <= 0 || left <= 0 )) && return
+reset_in() {
+    local left=$(( $1 - now ))
+    (( left <= 0 )) && return
     local mins=$(( (left + 59) / 60 ))
-    if (( mins >= 60 )); then
+    if (( mins >= 1440 )); then
+        printf '%dd%02dh' $(( mins / 1440 )) $(( mins % 1440 / 60 ))
+    elif (( mins >= 60 )); then
         printf '%dh%02dm' $(( mins / 60 )) $(( mins % 60 ))
     else
         printf '%dm' "$mins"
     fi
+}
+
+# limit_segment NAME USED_PCT RESETS_AT WINDOW_SECONDS [always]
+# The reset countdown is shown when usage is ahead of pace, or always if requested.
+limit_segment() {
+    local name=$1 pct=$2 resets_at=$3 length=$4 show_reset=$5
+    local left=$(( resets_at - now )) pace=""
+
+    if (( left > 0 && left <= length )); then
+        local elapsed=$(( ((length - left) * 100 + length / 2) / length ))
+        local diff=$(( pct - elapsed ))
+        if (( elapsed >= PACE_MIN_ELAPSED_PCT )); then
+            if (( diff <= 0 )); then
+                pace=$' \033[32m'"↓$(( -diff ))"$'\033[0m'
+            else
+                local color=33
+                (( diff >= PACE_RED_PCT )) && color=31
+                pace=$' \033['"${color}m↑${diff}"$'\033[0m'
+                show_reset=always
+            fi
+        fi
+    fi
+
+    local countdown=""
+    [[ -n "$show_reset" ]] && countdown=$(reset_in "$resets_at")
+    printf ' · %s %s%s%s' "$name" "$(limit_pct "$pct")" "$pace" "${countdown:+ (reset $countdown)}"
 }
 
 fresh() {
@@ -212,20 +250,20 @@ refresh_model_limits() {
     ) </dev/null >/dev/null 2>&1 &
 }
 
+now=$(date +%s)
 limits_display=""
 if (( five_h >= 0 )); then
-    limits_display=" · Session $(limit_pct "$five_h")"
-    reset_in=$(session_reset_in "$five_h_reset")
-    [[ -n "$reset_in" ]] && limits_display+=" (reset ${reset_in})"
+    limits_display=$(limit_segment Session "$five_h" "$five_h_reset" "$SESSION_SECONDS" always)
 fi
 if (( seven_d >= 0 )); then
-    limits_display+=" · Week $(limit_pct "$seven_d")"
+    limits_display+=$(limit_segment Week "$seven_d" "$seven_d_reset" "$WEEK_SECONDS")
 fi
 if (( five_h >= 0 || seven_d >= 0 )); then
     refresh_model_limits
     if fresh "$USAGE_CACHE" "$USAGE_MAX_AGE_MIN"; then
+        # Model limits reset together with the weekly limit.
         while read -r pct name; do
-            limits_display+=" · ${name} $(limit_pct "$pct")"
+            limits_display+=$(limit_segment "$name" "$pct" "$seven_d_reset" "$WEEK_SECONDS")
         done <"$USAGE_CACHE"
     fi
 fi

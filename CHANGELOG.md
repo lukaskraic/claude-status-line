@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-18
+
+### Added
+- Pace next to each limit: used % minus elapsed % of its window, e.g. `Session 30% ↓42`
+  or `Fable ⚠82% ↑1 (reset 1d07h)`. Green at or below an even pace, yellow above it, red
+  from 10 points. Hidden during the first 5% of a window.
+- Week and model limits show the reset countdown when usage is ahead of pace.
+
 ## [1.9.0] - 2026-12-18
 
 ### Added

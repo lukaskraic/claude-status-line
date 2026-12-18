@@ -54,10 +54,13 @@ input=$(cat)
 # only a fallback.
 # rate_limits only exists for Pro/Max subscriptions and only after the first API
 # response; percentages are rounded here because bash arithmetic is integer-only.
+# Control characters are stripped from strings: a directory name containing \u001f
+# would shift the fields, and bash arithmetic executes $(...) found in its operands.
 IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d seven_d_reset version effort <<<"$(
-    jq -r '[
-        (.workspace.current_dir // .cwd // ""),
-        (.model.display_name // "?"),
+    jq -r 'def clean: gsub("[\u0000-\u001f\u007f]"; "");
+    [
+        (.workspace.current_dir // .cwd // "" | clean),
+        (.model.display_name // "?" | clean),
         (.context_window.context_window_size // 0),
         (.context_window.total_input_tokens // 0),
         (.context_window.current_usage // {} |
@@ -69,8 +72,8 @@ IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h f
         (.rate_limits.five_hour.resets_at // 0 | floor),
         (.rate_limits.seven_day.used_percentage // -1 | round),
         (.rate_limits.seven_day.resets_at // 0 | floor),
-        (.version // "0"),
-        (.effort.level // "")
+        (.version // "0" | clean),
+        (.effort.level // "" | clean)
     ] | join("\u001f")' <<<"$input" 2>/dev/null
 )"
 

@@ -5,40 +5,43 @@ What the status line displays in different scenarios.
 ## Format
 
 ```
-~/directory (git-branch) [Model Name] INDICATOR XXk/YYYk (ZZ%) · Session S% (reset 1h23m) · Week W%
+~/directory (git-branch) [Model Name · effort] INDICATOR XXk (ZZ%) · Session S% ↓N (reset 1h23m) · Week W% ↓N · Fable F% ↑N (reset 1d07h)
 ```
 
 Components:
 - `~/directory` - Current working directory with home expansion
 - `(git-branch)` - Git branch name (only in git repositories)
-- `[Model Name]` - Claude model being used
+- `[Model Name · effort]` - Claude model and reasoning effort (effort omitted if not reported)
 - `INDICATOR` - Visual usage indicator (✓, ⚠, or ⚠⚠)
-- `XXk/YYYk` - Tokens used / effective window (full window minus auto-compact buffer)
-- `(ZZ%)` - Percentage of the effective window used
+- `XXk` - Tokens used
+- `(ZZ%)` - Percentage of the auto-compact window used
 - `· Session S% (reset 1h23m)` - 5-hour account limit and time until it resets (Pro/Max only)
-- `· Week W%` - 7-day account limit (Pro/Max only); either gets a ⚠ prefix from 80%
+- `· Week W%` - 7-day account limit (Pro/Max only)
+- `· Fable F%` - weekly limit of a single model, if the account has one
+- `↓N` / `↑N` - used % minus elapsed % of the window: ↓ green (reserve), ↑ yellow, red from 10
+- Any limit gets a ⚠ prefix from 80%
 
-The denominator is the effective window, not the raw one: 167k on a 200k model,
-967k on a 1M model, assuming the default 33k auto-compact buffer.
+Examples are for Claude Code 2.1.336 or newer. Older versions also show the effective
+window, e.g. `✓ 138k/967k (14%)`, see the last scenario.
 
 ## Usage Progression
 
 A 200k window, auto-compact fires at 167k:
 
 ```
-~/myapp (main) [Sonnet 5] ✓ 3k/167k (2%)         fresh conversation
-~/myapp (main) [Sonnet 5] ✓ 28k/167k (17%)       after a few exchanges
-~/myapp (main) [Sonnet 5] ✓ 67k/167k (40%)       mid-conversation
-~/myapp (main) [Sonnet 5] ⚠ 130k/167k (78%)      approaching auto-compact
-~/myapp (main) [Sonnet 5] ⚠⚠ 155k/167k (93%)     auto-compact imminent
+~/myapp (main) [Sonnet 5.5 · medium] ✓ 3k (2%)         fresh conversation
+~/myapp (main) [Sonnet 5.5 · medium] ✓ 28k (17%)       after a few exchanges
+~/myapp (main) [Sonnet 5.5 · medium] ✓ 67k (40%)       mid-conversation
+~/myapp (main) [Sonnet 5.5 · medium] ⚠ 130k (78%)      approaching auto-compact
+~/myapp (main) [Sonnet 5.5 · medium] ⚠⚠ 155k (93%)     auto-compact imminent
 ```
 
-The same conversation lengths on a 1M window:
+A 1M window with auto-compact at about 400k:
 
 ```
-~/myapp (main) [Opus 5] ✓ 138k/967k (14%)
-~/myapp (main) [Opus 5] ⚠ 750k/967k (78%)
-~/myapp (main) [Opus 5] ⚠⚠ 900k/967k (93%)
+~/myapp (main) [Opus 5.5 · medium] ✓ 138k (35%)
+~/myapp (main) [Opus 5.5 · medium] ⚠ 330k (83%)
+~/myapp (main) [Opus 5.5 · medium] ⚠⚠ 372k (93%)
 ```
 
 ## Visual Indicator Thresholds
@@ -53,59 +56,71 @@ The same conversation lengths on a 1M window:
 
 ### Not in a git repository
 ```
-~/Downloads [Haiku 4.5] ✓ 34k/167k (20%)
+~/Downloads [Haiku 4.5] ✓ 34k (20%)
 ```
 
 ### Detached HEAD (rebase, bisect)
 ```
-~/project [Sonnet 5] ✓ 34k/167k (20%)
+~/project [Sonnet 5.5 · medium] ✓ 34k (20%)
 ```
 Branch is omitted, same as outside a repository.
 
 ### Deep path
 ```
-~/Work/clients/acme/projects/web-redesign/src (feature/navbar) [Sonnet 5] ✓ 89k/167k (53%)
+~/Work/clients/acme/projects/web-redesign/src (feature/navbar) [Sonnet 5.5 · medium] ✓ 89k (53%)
 ```
 
 ### System path (no ~ expansion)
 ```
-/etc [Sonnet 5] ⚠ 130k/167k (78%)
+/etc [Sonnet 5.5 · medium] ⚠ 130k (78%)
 ```
 
 ### Session and week limits
 ```
-~/myapp (main) [Opus 5] ✓ 138k/967k (14%) · Session 14% (reset 2h05m) · Week 9%
+~/myapp (main) [Opus 5.5 · medium] ✓ 138k (35%) · Session 14% ↓44 (reset 2h05m) · Week 63% ↓18
 ```
 
 ### Session limit running low
 ```
-~/myapp (main) [Opus 5] ⚠ 750k/967k (78%) · Session ⚠86% (reset 42m) · Week 50%
+~/myapp (main) [Opus 5.5 · medium] ⚠ 330k (83%) · Session ⚠86% ↑10 (reset 1h12m) · Week 50% ↓31
 ```
 `⚠` once a window crosses `RATE_LIMIT_WARN_PCT` (default 80).
 
+### Model limit ahead of pace
+```
+~/myapp (main) [Fable 5.2 · medium] ✓ 138k (35%) · Session 30% ↓42 (reset 1h23m) · Week 63% ↓18 · Fable ⚠82% ↑1 (reset 1d07h)
+```
+Week and model limits show the countdown only with `↑`.
+
+### Start of a limit window
+```
+~/myapp (main) [Opus 5.5 · medium] ✓ 12k (3%) · Session 5% (reset 4h57m) · Week 3%
+```
+Pace is hidden during the first 5% of a window.
+
 ### Session reset already passed
 ```
-~/myapp (main) [Opus 5] ✓ 52k/967k (5%) · Session 62% · Week 12%
+~/myapp (main) [Opus 5.5 · medium] ✓ 52k (13%) · Session 62% · Week 12% ↓20
 ```
-Countdown hidden until the next API response refreshes the payload.
+Pace and countdown hidden until the next API response refreshes the payload.
 
 ### Auto-compact disabled
 ```
-~/myapp (main) [Opus 5] ⚠ 750k/1000k (75%)
+~/myapp (main) [Opus 5.5 · medium] ⚠ 750k (75%)
 ```
-With `autoCompactEnabled: false`, there is no buffer and the full window is the budget.
+The percentage is relative to the full window.
 
 ### Custom auto-compact window
 ```
-~/myapp (main) [Opus 5] ⚠⚠ 450k/500k (90%)
+~/myapp (main) [Opus 5.5 · medium] ⚠⚠ 450k (90%)
 ```
-With `CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000` or `/autocompact 500k`.
+With `/autocompact 500k`.
 
-### Over the effective window
+### Claude Code older than 2.1.336
 ```
-~/myapp (main) [Opus 5] ⚠⚠ 980k/967k (100%)
+~/myapp (main) [Opus 5] ✓ 138k/967k (14%)
 ```
-Percentage is capped at 100%; auto-compact has not run yet. Run `/compact`.
+The effective window is the full window minus the auto-compact buffer (33k by default).
 
 ## Degraded Input
 
@@ -126,5 +141,5 @@ Claude Code older than 2.1.6. The token segment is omitted rather than guessed.
 1. Token counts are truncated to whole thousands (`138419` → `138k`)
 2. Percentages are rounded to the nearest whole number
 3. Path always uses `~` expansion for the home directory
-4. The script keeps no state between invocations — every line is derived from the
-   payload Claude Code just handed it
+4. Model limits such as Fable are up to 10 minutes old; everything else comes from the
+   payload Claude Code just handed over

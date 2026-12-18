@@ -18,12 +18,12 @@ Status line for Claude Code that shows how much context you have left **before a
 ## Demo
 
 ```
-Format: ~/directory (branch) [Model Name · effort] ✓ XXk/YYYk (ZZ%) · Session S% (reset 1h23m) · Week W%
+Format: ~/directory (branch) [Model Name · effort] ✓ XXk (ZZ%) · Session S% ↓N (reset 1h23m) · Week W% ↓N
 
 Examples:
-~/Work/myproject (main) [Opus 5] ✓ 138k/967k (14%) · Session 14% (reset 2h05m) · Week 9%
-~/Documents (develop) [Sonnet 5] ⚠ 130k/167k (78%) · Session ⚠86% (reset 42m) · Week 31%
-~/.claude [Haiku 4.5] ⚠⚠ 150k/167k (90%)
+~/Work/myproject (main) [Fable 5.2 · medium] ✓ 138k (35%) · Session 30% ↓42 (reset 1h23m) · Week 63% ↓18 · Fable ⚠82% ↑1 (reset 1d07h)
+~/Documents (develop) [Sonnet 5.5 · medium] ⚠ 130k (78%) · Session ⚠86% ↑10 (reset 1h12m) · Week 50% ↓31
+~/.claude [Haiku 4.5] ⚠⚠ 150k (90%)
 ```
 
 **Claude Code 2.1.336+** shows `✓ 138k (35%)` without a denominator: the percentage comes directly from Claude Code, which measures it against the model's auto-compact window (about 400k on current 1M models). The denominator and the buffer logic below apply only to older versions, where the effective window is 967k on a 1M model and 167k on a 200k model.
@@ -138,7 +138,7 @@ Otherwise:
 
 ### Numbers don't match `/context`
 
-They intentionally differ: `/context` shows usage against the full window, this script shows it against the effective one. On a 1M window, 750k reads as `75%` in `/context` and `78%` here (750k / 967k).
+From Claude Code 2.1.336 the percentages should match. On older versions they intentionally differ: `/context` shows usage against the full window, this script shows it against the effective one. On a 1M window, 750k reads as `75%` in `/context` and `78%` here (750k / 967k).
 
 If the *token* count differs, compare the "Autocompact buffer" row from `/context` with `AUTOCOMPACT_BUFFER` in the script.
 

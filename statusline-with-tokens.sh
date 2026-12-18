@@ -46,7 +46,7 @@ input=$(cat)
 # only a fallback.
 # rate_limits only exists for Pro/Max subscriptions and only after the first API
 # response; percentages are rounded here because bash arithmetic is integer-only.
-IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d version <<<"$(
+IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d version effort <<<"$(
     jq -r '[
         (.workspace.current_dir // .cwd // ""),
         (.model.display_name // "?"),
@@ -60,12 +60,15 @@ IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h f
         (.rate_limits.five_hour.used_percentage // -1 | round),
         (.rate_limits.five_hour.resets_at // 0 | floor),
         (.rate_limits.seven_day.used_percentage // -1 | round),
-        (.version // "0")
+        (.version // "0"),
+        (.effort.level // "")
     ] | join("\u001f")' <<<"$input" 2>/dev/null
 )"
 
 # jq failed outright (no stdin, malformed JSON) - fall back to something printable.
 model=${model:-?}
+# Absent for models without a configurable effort level.
+[[ -n "$effort" ]] && model+=" · $effort"
 five_h=${five_h:--1}
 five_h_reset=${five_h_reset:-0}
 seven_d=${seven_d:--1}

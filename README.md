@@ -26,7 +26,7 @@ Examples:
 ~/.claude [Haiku 4.5] ⚠⚠ 150k/167k (90%)
 ```
 
-The denominator is the effective window: 967k on a 1M model, 167k on a 200k model.
+**Claude Code 2.1.336+** shows `✓ 138k (35%)` without a denominator: the percentage comes directly from Claude Code, which measures it against the model's auto-compact window (about 400k on current 1M models). The denominator and the buffer logic below apply only to older versions, where the effective window is 967k on a 1M model and 167k on a 200k model.
 
 Session and Week come from the account rate limits, which Claude Code only sends for Pro/Max subscriptions (last example is an API-key user).
 
@@ -116,6 +116,7 @@ If Anthropic changes the constant, edit `AUTOCOMPACT_BUFFER` at the top of the s
 
 - **Session** — `rate_limits.five_hour.used_percentage`; `(reset …)` is the time left until `five_hour.resets_at`, hidden once that moment has passed and the payload is stale
 - **Week** — `rate_limits.seven_day.used_percentage`
+- **Fable** (or another model with its own weekly limit) — not in the payload; read from `claude -p /usage` in the background every 10 minutes and cached in `~/.claude/.statusline-model-limits`. Hidden when the cache is older than an hour
 - `RATE_LIMIT_WARN_PCT` (default `80`) prefixes a value with `⚠` once it reaches the threshold
 
 The countdown is recomputed whenever Claude Code redraws the status line. To hide the segment, drop `"$limits_display"` from the final `printf`.

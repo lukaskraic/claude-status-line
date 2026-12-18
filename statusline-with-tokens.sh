@@ -2,6 +2,11 @@
 #
 # Claude Code status line - context usage measured against the auto-compact window.
 #
+# Since Claude Code 2.1.336 used_percentage is already relative to the auto-compact
+# window, whose size varies per model (about 400k on current 1M models) and is not in
+# the payload. That percentage is shown as is. Everything below about the buffer
+# applies only to older versions.
+#
 # Claude Code reserves a fixed slice of every context window for the auto-compact
 # summary. Auto-compact fires when usage reaches (context_window_size - buffer),
 # so that difference - not the raw window - is the budget worth displaying.
@@ -27,6 +32,13 @@ AUTOCOMPACT_BUFFER=33000
 # Mark an account rate limit with ⚠ once its window crosses this percentage.
 RATE_LIMIT_WARN_PCT=80
 
+# Model-specific weekly limits (e.g. Fable) are missing from the status line payload.
+# `claude -p /usage` reports them without spending tokens but takes seconds, so it
+# runs in the background and the status line only ever reads the cached result.
+USAGE_CACHE="$HOME/.claude/.statusline-model-limits"
+USAGE_REFRESH_MIN=10
+USAGE_MAX_AGE_MIN=60
+
 input=$(cat)
 
 # One jq pass over the payload. context_window is present since Claude Code 2.1.6;
@@ -34,7 +46,7 @@ input=$(cat)
 # only a fallback.
 # rate_limits only exists for Pro/Max subscriptions and only after the first API
 # response; percentages are rounded here because bash arithmetic is integer-only.
-IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d <<<"$(
+IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h five_h_reset seven_d version <<<"$(
     jq -r '[
         (.workspace.current_dir // .cwd // ""),
         (.model.display_name // "?"),
@@ -47,7 +59,8 @@ IFS=$'\037' read -r cwd model window exact_tokens usage_tokens used_pct five_h f
         (.context_window.used_percentage // -1),
         (.rate_limits.five_hour.used_percentage // -1 | round),
         (.rate_limits.five_hour.resets_at // 0 | floor),
-        (.rate_limits.seven_day.used_percentage // -1 | round)
+        (.rate_limits.seven_day.used_percentage // -1 | round),
+        (.version // "0")
     ] | join("\u001f")' <<<"$input" 2>/dev/null
 )"
 
@@ -111,6 +124,13 @@ resolve_buffer() {
     echo "$AUTOCOMPACT_BUFFER"
 }
 
+# True when used_percentage is relative to the auto-compact window (2.1.336+).
+pct_is_effective() {
+    local major minor patch
+    IFS=. read -r major minor patch <<<"${version%%[!0-9.]*}"
+    (( ${major:-0} * 1000000 + ${minor:-0} * 1000 + ${patch:-0} >= 2001336 ))
+}
+
 # Prefer exact token counts; fall back to the rounded percentage.
 tokens=0
 if (( exact_tokens > 0 )); then
@@ -125,11 +145,16 @@ fi
 # rather than display a guess.
 tokens_display=""
 if (( window > 0 && tokens > 0 )); then
-    buffer=$(resolve_buffer "$window")
-    effective=$(( window - buffer ))
-    (( effective < 1 )) && effective=$window
-
-    percentage=$(awk "BEGIN{p = ($tokens / $effective) * 100; if (p > 100) p = 100; printf \"%.0f\", p}")
+    tokens_label="$(( tokens / 1000 ))k"
+    if [[ "$used_pct" != "-1" ]] && pct_is_effective; then
+        percentage=$(printf '%.0f' "$used_pct")
+    else
+        buffer=$(resolve_buffer "$window")
+        effective=$(( window - buffer ))
+        (( effective < 1 )) && effective=$window
+        percentage=$(awk "BEGIN{p = ($tokens / $effective) * 100; if (p > 100) p = 100; printf \"%.0f\", p}")
+        tokens_label+="/$(( effective / 1000 ))k"
+    fi
 
     if (( percentage < 75 )); then
         status="✓"
@@ -139,7 +164,7 @@ if (( window > 0 && tokens > 0 )); then
         status="⚠⚠"
     fi
 
-    tokens_display=" ${status} $(( tokens / 1000 ))k/$(( effective / 1000 ))k (${percentage}%)"
+    tokens_display=" ${status} ${tokens_label} (${percentage}%)"
 fi
 
 limit_pct() {
@@ -164,6 +189,26 @@ session_reset_in() {
     fi
 }
 
+fresh() {
+    [[ -n "$(find "$1" -mmin "-$2" 2>/dev/null)" ]]
+}
+
+# The .attempt stamp is touched before the call, so a failing or slow refresh is not
+# retried on every render. Settings sources are skipped to keep hooks, plugins and
+# this status line out of the helper process.
+refresh_model_limits() {
+    fresh "$USAGE_CACHE.attempt" "$USAGE_REFRESH_MIN" && return
+    touch "$USAGE_CACHE.attempt" 2>/dev/null || return
+    (
+        cd "$HOME" || exit
+        usage=$(claude -p "/usage" --no-session-persistence --strict-mcp-config --setting-sources "") || exit
+        [[ "$usage" == *"Current week"* ]] || exit
+        sed -n 's/^Current week (\(.*\)): \([0-9][0-9]*\)% used.*/\2 \1/p' <<<"$usage" |
+            grep -v ' all models$' >"$USAGE_CACHE.$$"
+        mv "$USAGE_CACHE.$$" "$USAGE_CACHE"
+    ) </dev/null >/dev/null 2>&1 &
+}
+
 limits_display=""
 if (( five_h >= 0 )); then
     limits_display=" · Session $(limit_pct "$five_h")"
@@ -172,6 +217,14 @@ if (( five_h >= 0 )); then
 fi
 if (( seven_d >= 0 )); then
     limits_display+=" · Week $(limit_pct "$seven_d")"
+fi
+if (( five_h >= 0 || seven_d >= 0 )); then
+    refresh_model_limits
+    if fresh "$USAGE_CACHE" "$USAGE_MAX_AGE_MIN"; then
+        while read -r pct name; do
+            limits_display+=" · ${name} $(limit_pct "$pct")"
+        done <"$USAGE_CACHE"
+    fi
 fi
 
 printf "%s%s [%s]%s%s" "$display_dir" "$git_branch" "$model" "$tokens_display" "$limits_display"

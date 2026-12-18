@@ -18,7 +18,7 @@ Status line for Claude Code that shows how much context you have left **before a
 ## Demo
 
 ```
-Format: ~/directory (branch) [Model Name] ✓ XXk/YYYk (ZZ%) · Session S% (reset 1h23m) · Week W%
+Format: ~/directory (branch) [Model Name · effort] ✓ XXk/YYYk (ZZ%) · Session S% (reset 1h23m) · Week W%
 
 Examples:
 ~/Work/myproject (main) [Opus 5] ✓ 138k/967k (14%) · Session 14% (reset 2h05m) · Week 9%

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1] - 2026-12-18
+
+### Security
+- A directory name containing the `\u001f` field separator could run commands through
+  bash arithmetic. Control characters are now stripped from all string fields.
+
 ## [1.10.0] - 2026-12-18
 
 ### Added
